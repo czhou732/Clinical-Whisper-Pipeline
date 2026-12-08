@@ -21,6 +21,7 @@ Everything here is pure numpy so it can be tested without loading a model.
 
 from __future__ import annotations
 
+import difflib
 import math
 from dataclasses import dataclass
 from typing import Optional
@@ -304,25 +305,130 @@ def merge_windows(
 
     Each overlap is split at its midpoint; a segment belongs to whichever
     window its own midpoint falls in.
+
+    That rule assumes both windows cut the overlap's speech into the same
+    segments. They often do not: a window that starts mid-sentence, or ends
+    mid-sentence, segments it differently, and then one window's copy can
+    have its midpoint after the cut while the other's has its midpoint before
+    it. Each window leaves the speech to the other and it vanishes (10 s on
+    AMI ES2004b; longer in monologues, where segments run 15-40 s). So a
+    segment the rule dropped is put back when the neighbouring window's
+    output does not already cover most of it. Restoring only adds segments:
+    everything the midpoint rule keeps is kept unchanged.
     """
     cuts = [
         (windows[i + 1].start + windows[i].end) / 2 for i in range(len(windows) - 1)
     ]
-    merged: list[dict] = []
+    kept: list[list[dict]] = [[] for _ in windows]
+    # (distance of the midpoint past its cut, window, neighbouring window, segment)
+    dropped: list[tuple[float, int, int, dict]] = []
     for i, (win, segs, mapping) in enumerate(zip(windows, window_segments, mappings)):
         lo = cuts[i - 1] if i > 0 else -math.inf
         hi = cuts[i] if i < len(cuts) else math.inf
         for seg in segs:
             start, end = seg["start"] + win.start, seg["end"] + win.start
-            if lo <= (start + end) / 2 < hi:
-                merged.append({
-                    **seg,
-                    "start": round(start, 2),
-                    "end": round(end, 2),
-                    "speaker": mapping.get(seg["speaker"], seg["speaker"]),
-                })
+            out = {
+                **seg,
+                "start": round(start, 2),
+                "end": round(end, 2),
+                "speaker": mapping.get(seg["speaker"], seg["speaker"]),
+            }
+            mid = (start + end) / 2
+            if lo <= mid < hi:
+                kept[i].append(out)
+            elif mid >= hi:
+                dropped.append((mid - hi, i, i + 1, out))
+            else:
+                dropped.append((lo - mid, i, i - 1, out))
+
+    # Closest to its cut first: of two copies of the same speech, the one the
+    # midpoint rule nearly kept is restored, and the other is then covered.
+    for _, i, other, seg in sorted(dropped, key=lambda d: d[0]):
+        if _fraction_covered(seg, kept[other]) < _RESTORE_BELOW_COVERAGE:
+            seg = _trim_shared_words(seg, kept[other], later=other > i)
+            if seg is not None:
+                kept[i].append(seg)
+
+    merged = [seg for segs in kept for seg in segs]
     merged.sort(key=lambda s: s["start"])
     return merged
+
+
+# A dropped seam segment is restored unless the neighbouring window's output
+# already covers at least this fraction of its time span. Below half, more of
+# it is missing than duplicated.
+_RESTORE_BELOW_COVERAGE = 0.5
+# Words cut from a restored segment as already transcribed by the neighbour
+# must be at least this fraction aligned with the neighbour's text.
+_SHARED_FRACTION = 0.6
+
+
+def _fraction_covered(seg: dict, others: list[dict]) -> float:
+    """Fraction of ``seg``'s time span covered by any of ``others``."""
+    a, b = seg["start"], seg["end"]
+    if b <= a:
+        return 1.0 if any(o["start"] <= a <= o["end"] for o in others) else 0.0
+    spans = sorted((max(a, o["start"]), min(b, o["end"])) for o in others)
+    covered, reach = 0.0, a
+    for lo, hi in spans:
+        if hi <= max(lo, reach):  # disjoint from seg, or already counted
+            continue
+        covered += hi - max(lo, reach)
+        reach = hi
+    return covered / (b - a)
+
+
+def _words(text: str) -> list[str]:
+    return ["".join(c for c in w.lower() if c.isalnum() or c == "'") for w in text.split()]
+
+
+def _trim_shared_words(seg: dict, others: list[dict], later: bool) -> Optional[dict]:
+    """Drop the words a restored segment shares with the neighbouring window.
+
+    A restored segment can still overlap the neighbour's output for part of
+    its span — at its end when the neighbour is the later window (``later``),
+    at its start otherwise — and both windows transcribed those words. They
+    are found by aligning the texts (runs of two or more matching words) and
+    cut, with the segment's times shortened in proportion. Returns ``None``
+    when nothing is left.
+    """
+    near = sorted(
+        (o for o in others if o["start"] < seg["end"] and o["end"] > seg["start"]),
+        key=lambda o: o["start"],
+    )
+    tokens = seg.get("text", "").split()
+    if not near or not tokens:
+        return seg
+
+    theirs = _words(" ".join(o.get("text", "") for o in near))
+    blocks = [
+        b for b in difflib.SequenceMatcher(None, theirs, _words(seg["text"]), autojunk=False)
+        .get_matching_blocks() if b.size >= 2
+    ]
+    n = len(tokens)
+
+    def matched(lo: int, hi: int) -> int:
+        return sum(max(0, min(hi, b.b + b.size) - max(lo, b.b)) for b in blocks)
+
+    # The cut part must be mostly shared words, so that a stray common phrase
+    # ("in the") far from the boundary cannot take the segment with it.
+    if later:  # shared words are a tail: cut from the earliest such start
+        cuts = [b.b for b in blocks if matched(b.b, n) >= _SHARED_FRACTION * (n - b.b)]
+        keep = slice(0, min(cuts)) if cuts else slice(0, n)
+    else:      # shared words are a head: cut up to the latest such end
+        ends = [b.b + b.size for b in blocks]
+        cuts = [e for e in ends if matched(0, e) >= _SHARED_FRACTION * e]
+        keep = slice(max(cuts), n) if cuts else slice(0, n)
+    kept = tokens[keep]
+    if not kept:
+        return None
+    span = seg["end"] - seg["start"]
+    return {
+        **seg,
+        "start": round(seg["start"] + span * keep.start / len(tokens), 2),
+        "end": round(seg["start"] + span * (keep.stop or 0) / len(tokens), 2),
+        "text": " ".join(kept),
+    }
 
 
 # ── Window-level safeguards ──────────────────────────────────────────────────

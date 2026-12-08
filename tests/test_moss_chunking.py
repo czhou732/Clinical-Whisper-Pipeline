@@ -99,6 +99,75 @@ def test_merge_splits_overlap_at_midpoint_without_duplicates():
     assert merged[1]["start"] == 92.0
 
 
+def _covered(merged, a, b):
+    """Seconds of [a, b] covered by at least one merged segment."""
+    step, n = 0.05, 0
+    for k in range(int((b - a) / step)):
+        t = a + (k + 0.5) * step
+        n += any(s["start"] <= t < s["end"] for s in merged)
+    return n * step
+
+
+def test_merge_keeps_seam_speech_when_both_windows_split_it_differently():
+    # From AMI ES2004b (seam 7): the two windows cut one stretch of speech at
+    # different places, so window 0's copy has its midpoint just after the cut
+    # and window 1's copy just before it. Each window left it to the other.
+    windows = _two_windows()  # overlap 80-100s, cut at 90s
+    segs = [
+        [{"start": 70, "end": 79, "speaker": "S01", "text": "before"},
+         {"start": 81, "end": 100, "speaker": "S01", "text": "seam-copy-0"}],   # mid 90.5
+        [{"start": 0, "end": 9, "speaker": "S01", "text": "seam-copy-1"},       # 80-89, mid 84.5
+         {"start": 9, "end": 19, "speaker": "S01", "text": "seam-copy-1b"},     # 89-99, mid 94
+         {"start": 25, "end": 30, "speaker": "S01", "text": "after"}],
+    ]
+    maps = [{"S01": "S01"}, {"S01": "S01"}]
+    merged = merge_windows(windows, segs, maps)
+    # Speech ran continuously from 81 to 99 in both windows; none of it may vanish.
+    assert _covered(merged, 81, 99) == pytest.approx(18, abs=0.1)
+    texts = [s["text"] for s in merged]
+    assert texts[0] == "before" and texts[-1] == "after"
+    # ...and it comes back once, not from both windows.
+    assert "seam-copy-0" not in texts or "seam-copy-1" not in texts
+
+
+def test_merge_keeps_monologue_speech_when_next_window_starts_mid_sentence():
+    # One speaker talking without pause. Window 1 starts mid-sentence and
+    # transcribes the opening fragment as a long first segment (80-96, midpoint
+    # 88, before the cut), while window 0 ends with a segment from 86 to its
+    # edge at 100 (midpoint 93, after the cut). The midpoint rule drops both.
+    windows = _two_windows()
+    segs = [
+        [{"start": 60, "end": 86, "speaker": "S01", "text": "one two three four five six"},
+         {"start": 86, "end": 100, "speaker": "S01", "text": "seven eight nine ten"}],
+        [{"start": 0, "end": 16, "speaker": "S01", "text": "Five six, seven eight nine"},
+         {"start": 16, "end": 40, "speaker": "S01", "text": "ten eleven twelve"}],
+    ]
+    maps = [{"S01": "S01"}, {"S01": "S01"}]
+    merged = merge_windows(windows, segs, maps)
+    assert _covered(merged, 60, 120) == pytest.approx(60, abs=1.0)
+    # Window 1's restored segment repeats "five six" from window 0; the
+    # repeat is trimmed so each word appears once.
+    words = " ".join(s["text"] for s in merged).replace(",", "").lower().split()
+    assert words == "one two three four five six seven eight nine ten eleven twelve".split()
+
+
+def test_merge_only_adds_segments_to_the_midpoint_result():
+    # Restoring seam speech never removes or alters what the midpoint rule kept.
+    windows = _two_windows()
+    segs = [
+        [{"start": 70, "end": 79, "speaker": "S01", "text": "before"},
+         {"start": 81, "end": 100, "speaker": "S01", "text": "seam-copy-0"}],
+        [{"start": 0, "end": 9, "speaker": "S02", "text": "seam-copy-1"},
+         {"start": 9.5, "end": 19, "speaker": "S02", "text": "kept-1"}],
+    ]
+    maps = [{"S01": "S01"}, {"S02": "S01"}]
+    merged = merge_windows(windows, segs, maps)
+    for kept in ("before", "kept-1"):
+        assert kept in [s["text"] for s in merged]
+    assert merged == sorted(merged, key=lambda s: s["start"])
+    assert all(s["speaker"] == "S01" for s in merged)
+
+
 def test_speaker_embeddings_average_over_that_speakers_frames():
     feats = np.zeros((int(10 / FRAME_SECONDS), 2))
     feats[: int(5 / FRAME_SECONDS), 0] = 1.0

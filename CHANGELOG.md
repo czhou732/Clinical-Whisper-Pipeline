@@ -3,6 +3,19 @@
 Dates are those of the tagged commits. Release notes for each version are on the
 [releases page](https://github.com/czhou732/Clinical-Whisper-Pipeline/releases).
 
+## 5.3.1 (unreleased)
+
+- Speech is no longer dropped where transcription windows meet. When the two
+  overlapping windows split the same speech into different segments, each could
+  leave it to the other under the midpoint rule, and both copies were dropped
+  (10 s at one AMI seam; longer in monologues). Such segments are now restored
+  unless the neighbouring window already covers most of them, and words the
+  neighbour already transcribed are trimmed from them. The merge only adds
+  segments, all inside window overlaps; the rest of the transcript is unchanged.
+- Scoring fixes since 5.3.0: quotes from participant lines holding masking tags
+  are counted (#9), and a looping evidence list no longer costs the greedy run
+  its scores (#10).
+
 ## 5.3.0 (2026-11-11)
 
 - Failed and partial LLM scoring is reported in each JSON record and batch CSV row (#1).
