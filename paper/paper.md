@@ -13,15 +13,10 @@ authors:
     orcid: 0009-0009-0107-7417
     corresponding: true
     affiliation: 1
-  - name: Jinghao Yu
-    orcid: 0009-0008-4054-6020
-    affiliation: 2
 affiliations:
   - name: Department of Psychology, University of Southern California, Los Angeles, California, United States
     index: 1
-  - name: Department of Mathematics, University of Southern California, Los Angeles, California, United States
-    index: 2
-date: 11 November 2026
+date: 7 December 2026
 bibliography: paper.bib
 ---
 
@@ -59,12 +54,12 @@ The pipeline that preceded ClinicalWhisper 5 (Whisper large-v3, pyannote and ope
 
 # AI usage disclosure
 
-Software and documentation. Most of the implementation and documentation, including the repository README files, was drafted with AI coding agents: Google Antigravity (Gemini 3.1 Pro and Claude Opus 4.6) and Anthropic Claude Code (Claude Opus 5). Jinghao Yu's contributions (reporting of failed scoring runs, the scorer's model option, and the English and Chinese README updates for version 5.3) were also made with OpenAI GPT-5.6, and he checked them against the code and the tests. Chengdong (Peter) Zhou provided the software design and direction: the privacy-first, local-only architecture; selection of models and features; clinical framing; and review of the software's operation. The implementation was checked with the test suite and the evaluations described above. The human authors remain responsible for the design decisions, scientific claims and released software.
+Software and documentation. Most of the implementation and documentation, including the repository README files, was drafted with AI coding agents: Google Antigravity (Gemini 3.1 Pro and Claude Opus 4.6) and Anthropic Claude Code (Claude Opus 5). Code contributed by Jinghao Yu (reporting of failed scoring runs, the scorer's model option, and the English and Chinese README updates for version 5.3) was also made with OpenAI GPT-5.6, and he checked it against the code and the tests. Chengdong (Peter) Zhou provided the software design and direction: the privacy-first, local-only architecture; selection of models and features; clinical framing; and review of the software's operation. The implementation was checked with the test suite and the evaluations described above. The author remains responsible for the design decisions, scientific claims and released software.
 
-Manuscript. Jinghao Yu drafted an early version of the manuscript with OpenAI GPT-5.6, and OpenAI Codex (GPT-5) assisted with repository inspection and bibliography verification. The current text is Chengdong Zhou's revision, dictated and then edited with Claude Opus 5.5 (Claude Code), which also checked claims against the code, verified references and converted the manuscript to the JOSS format; the authors reviewed every change.
+Manuscript. Jinghao Yu drafted an early version of the manuscript with OpenAI GPT-5.6, and OpenAI Codex (GPT-5) assisted with repository inspection and bibliography verification. The current text is Chengdong Zhou's revision, dictated and then edited with Claude Opus 5.5 (Claude Code), which also checked claims against the code, verified references and converted the manuscript to the JOSS format; the author reviewed every change.
 
 # Acknowledgements
 
-The authors thank Laurent Itti (iLab, Thomas Lord Department of Computer Science, USC Viterbi School of Engineering, University of Southern California) for his support of this work, and the University of Southern California for institutional and computational resources.
+The author thanks Jinghao Yu for code contributions (pull requests #1 to #4) and an early draft of this manuscript, and Laurent Itti (iLab, Thomas Lord Department of Computer Science, USC Viterbi School of Engineering, University of Southern California) for his support of this work, and the University of Southern California for institutional and computational resources.
 
 # References
